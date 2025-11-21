@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Capítulo 5: Sistemas WDM</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        /* --- ESTILOS BASE (Consistencia Visual) --- */
+        :root {
+            --wdm-red: #ef4444;
+            --wdm-green: #22c55e;
+            --wdm-blue: #3b82f6;
+            --wdm-purple: #a855f7;
+            --primary: #0f172a; 
+            --secondary: #334155;
+            --bg: #f8fafc;
+            --text: #1e293b;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            line-height: 1.6;
+        }
+
+        /* --- HEADER VIBRANTE --- */
+        header {
+            background: linear-gradient(90deg, #000 0%, #1e1b4b 100%);
+            color: white;
+            padding: 3rem 1rem;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        /* Efecto Arcoíris Sutil en Header */
+        header::after {
+            content: '';
+            position: absolute;
+            bottom: 0; left: 0; width: 100%; height: 5px;
+            background: linear-gradient(90deg, red, orange, yellow, green, blue, indigo, violet);
+        }
+
+        header h1 { margin: 0; font-size: 2.5rem; letter-spacing: -1px; }
+        
+        /* --- NAV --- */
+        nav {
+            background: white;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            display: flex;
+            justify-content: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            flex-wrap: wrap;
+        }
+        nav a {
+            padding: 1rem 1.5rem;
+            text-decoration: none;
+            color: var(--secondary);
+            font-weight: 600;
+            border-bottom: 3px solid transparent;
+            transition: 0.3s;
+        }
+        nav a:hover, nav a.active {
+            color: var(--wdm-blue);
+            border-bottom-color: var(--wdm-blue);
+        }
+
+        .container { max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
+
+        section {
+            background: white;
+            border-radius: 12px;
+            padding: 2.5rem;
+            margin-bottom: 2.5rem;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.02);
+            scroll-margin-top: 80px;
+        }
+
+        h2 { border-left: 5px solid var(--wdm-purple); padding-left: 1rem; color: var(--primary); }
+        h3 { color: var(--secondary); margin-top: 1.5rem; }
+
+        /* --- SIMULADOR OADM (PRISMA INTERACTIVO) --- */
+        .oadm-simulator {
+            background: #111;
+            padding: 2rem;
+            border-radius: 12px;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .fiber-trunk {
+            width: 100%;
+            height: 10px;
+            background: #333;
+            position: relative;
+            margin-bottom: 3rem;
+            border-radius: 5px;
+        }
+
+        /* Haz de luz multicolor viajando */
+        .light-beam {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(90deg, 
+                transparent 0%, 
+                rgba(255,255,255,0.8) 50%, 
+                transparent 100%);
+            opacity: 0.5;
+            animation: flowLight 2s linear infinite;
+        }
+
+        /* El Filtro (Drop) */
+        .filter-box {
+            width: 60px; height: 60px;
+            border: 3px solid white;
+            border-radius: 50%;
+            position: absolute;
+            top: -25px; left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255,255,255,0.1);
+            z-index: 10;
+            transition: border-color 0.3s, box-shadow 0.3s;
+            display: grid; place-items: center;
+            font-size: 24px;
+        }
+
+        /* Puerto de Salida (Cliente) */
+        .drop-port {
+            width: 150px; height: 100px;
+            border: 2px dashed #555;
+            border-radius: 8px;
+            margin-top: 1rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.3s;
+        }
+        .drop-signal {
+            width: 10px; height: 10px; border-radius: 50%;
+            box-shadow: 0 0 10px currentColor;
+            display: none;
+            animation: blink 0.5s infinite alternate;
+        }
+
+        /* Controles del Simulador */
+        .tuner-controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 1rem;
+        }
+        .channel-btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            opacity: 0.6;
+            transition: 0.3s;
+        }
+        .channel-btn:hover, .channel-btn.active { opacity: 1; transform: scale(1.1); }
+        
+        /* Colores de Canal */
+        .btn-red { background: var(--wdm-red); box-shadow: 0 4px 10px rgba(239,68,68,0.4); }
+        .btn-green { background: var(--wdm-green); box-shadow: 0 4px 10px rgba(34,197,94,0.4); }
+        .btn-blue { background: var(--wdm-blue); box-shadow: 0 4px 10px rgba(59,130,246,0.4); }
+        .btn-off { background: #555; }
+
+        /* --- COMPARADOR CWDM vs DWDM --- */
+        .grid-comparison {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 2rem;
+        }
+        .spec-card {
+            background: #f1f5f9;
+            padding: 1.5rem;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .spectrum-bar {
+            height: 40px;
+            margin: 15px 0;
+            border-radius: 4px;
+            position: relative;
+        }
+        /* CWDM: Canales anchos y separados */
+        .cwdm-bar {
+            background: repeating-linear-gradient(
+                90deg,
+                #ccc,
+                #ccc 10px,
+                var(--wdm-purple) 10px,
+                var(--wdm-purple) 30px /* 20nm spacing visual */
+            );
+        }
+        /* DWDM: Canales densos */
+        .dwdm-bar {
+            background: repeating-linear-gradient(
+                90deg,
+                #ccc,
+                #ccc 2px,
+                var(--wdm-blue) 2px,
+                var(--wdm-blue) 6px /* 0.8nm spacing visual */
+            );
+        }
+
+        /* --- EFECTOS NO LINEALES (FWM) --- */
+        .fwm-viz {
+            background: #0f172a;
+            height: 200px;
+            border-radius: 8px;
+            position: relative;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            gap: 20px;
+            padding: 20px;
+            overflow: hidden;
+        }
+        .main-carrier {
+            width: 20px; height: 150px;
+            background: var(--wdm-blue);
+            box-shadow: 0 0 15px var(--wdm-blue);
+            position: relative;
+        }
+        .main-carrier::after { content: 'Ch'; color: white; position: absolute; bottom: -25px; left: 0; font-size: 12px; }
+        
+        .ghost-carrier {
+            width: 10px; height: 0px; /* Empieza en 0 */
+            background: var(--wdm-red);
+            box-shadow: 0 0 5px var(--wdm-red);
+            transition: height 0.5s;
+            opacity: 0.8;
+        }
+
+        @keyframes flowLight { from { background-position: -500px 0; } to { background-position: 500px 0; } }
+        @keyframes blink { from { opacity: 0.5; } to { opacity: 1; box-shadow: 0 0 20px currentColor; } }
+
+        @media (max-width: 600px) {
+            .grid-comparison { grid-template-columns: 1fr; }
+            .tuner-controls { flex-wrap: wrap; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1><i class="fa-solid fa-rainbow"></i> Sistemas WDM</h1>
+        <p>Capítulo 5: Multiplexación por Longitud de Onda</p>
+    </header>
+
+    <nav>
+        <a href="#conceptos">Conceptos WDM</a>
+        <a href="#demux">Filtrado (OADM)</a>
+        <a href="#tipos">CWDM vs DWDM</a>
+        <a href="#nolineal">Efectos No Lineales</a>
+    </nav>
+
+    <div class="container">
+
+        <!-- 5.1 y 5.2 CONCEPTOS -->
+        <section id="conceptos">
+            <h2>5.1 y 5.2 Conceptos Generales</h2>
+            <p>Imagina una autopista. En los sistemas tradicionales (capítulos anteriores), solo teníamos un carril y tratábamos de ir cada vez más rápido (TDM). En <strong>WDM (Wavelength Division Multiplexing)</strong>, construimos múltiples carriles paralelos en la misma autopista (fibra).</p>
+            
+            <div style="display: flex; gap: 20px; align-items: center; background: #e0e7ff; padding: 20px; border-radius: 8px;">
+                <i class="fa-solid fa-lightbulb" style="font-size: 3rem; color: orange;"></i>
+                <div>
+                    <strong>La Idea Central:</strong>
+                    Transmitir múltiples señales de datos simultáneamente a través de una sola fibra óptica, utilizando diferentes longitudes de onda (colores) de luz láser para transportar cada señal.
+                </div>
+            </div>
+        </section>
+
+        <!-- 5.3 DEMULTIPLEXACIÓN (SIMULADOR) -->
+        <section id="demux">
+            <h2>5.3 Filtrado y Demultiplexación</h2>
+            <p>En un sistema WDM, el componente clave es el <strong>OADM (Optical Add-Drop Multiplexer)</strong>. Permite "bajar" un color específico en una ciudad intermedia sin tocar los demás.</p>
+            
+            <div class="oadm-simulator">
+                <p style="margin-bottom: 5px; opacity: 0.7;">TRONCAL DE FIBRA ÓPTICA (Lleva todos los canales)</p>
+                
+                <!-- Fibra Troncal -->
+                <div class="fiber-trunk">
+                    <div class="light-beam"></div> <!-- Animación de luz blanca/combinada -->
+                    <div class="filter-box" id="activeFilter">
+                        <i class="fa-solid fa-filter"></i>
+                    </div>
+                </div>
+
+                <!-- Puerto Local -->
+                <div class="drop-port" id="dropPort">
+                    <span style="font-size: 0.8rem; color: #aaa;">PUERTO DE SALIDA (DROP)</span>
+                    <div id="dropSignal" class="drop-signal" style="background: transparent;"></div>
+                    <span id="dropText" style="font-weight: bold; margin-top: 5px;">Sin Señal</span>
+                </div>
+
+                <!-- Controles -->
+                <div class="tuner-controls">
+                    <button class="channel-btn btn-off" onclick="tuneFilter('off')">Pass-Through</button>
+                    <button class="channel-btn btn-red" onclick="tuneFilter('red')">Canal 1550nm</button>
+                    <button class="channel-btn btn-green" onclick="tuneFilter('green')">Canal 1551nm</button>
+                    <button class="channel-btn btn-blue" onclick="tuneFilter('blue')">Canal 1552nm</button>
+                </div>
+            </div>
+            <p style="text-align: center; font-size: 0.9rem; margin-top: 1rem;"><em>Haz clic en los botones para sintonizar el filtro de Bragg y "bajar" un canal específico.</em></p>
+        </section>
+
+        <!-- 5.6 ESTRATEGIAS (CWDM vs DWDM) -->
+        <section id="tipos">
+            <h2>5.6 Estrategias: CWDM vs DWDM</h2>
+            <p>No todos los sistemas WDM son iguales. La diferencia está en qué tan "apretados" están los canales en el espectro.</p>
+
+            <div class="grid-comparison">
+                <div class="spec-card">
+                    <h3 style="color: var(--wdm-purple);">CWDM (Coarse)</h3>
+                    <p><strong>Espaciado:</strong> 20 nm (Muy ancho).</p>
+                    <div class="spectrum-bar cwdm-bar"></div>
+                    <p><small>Uso: Metropolitano, corto alcance. No requiere láseres con control de temperatura (barato).</small></p>
+                </div>
+                <div class="spec-card">
+                    <h3 style="color: var(--wdm-blue);">DWDM (Dense)</h3>
+                    <p><strong>Espaciado:</strong> 0.8 nm o menos.</p>
+                    <div class="spectrum-bar dwdm-bar"></div>
+                    <p><small>Uso: Troncales Larga Distancia. Requiere láseres DFB muy estables (caro) y EDFAs.</small></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5.5 EFECTOS NO LINEALES (FWM) -->
+        <section id="nolineal">
+            <h2>5.5 Efectos No Lineales (FWM)</h2>
+            <p>Cuando empacamos muchos canales (DWDM) y subimos la potencia, la fibra deja de comportarse linealmente. Un efecto crítico es la <strong>Mezcla de Cuatro Ondas (FWM)</strong>.</p>
+            
+            <div style="background: #fff3cd; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; border: 1px solid #fbbf24;">
+                <i class="fa-solid fa-triangle-exclamation" style="color: orange;"></i> 
+                <strong>El Fenómeno:</strong> Dos o más canales interactúan y crean "canales fantasma" en nuevas frecuencias: $f_{new} = f_1 + f_2 - f_3$.
+            </div>
+
+            <div class="fwm-viz">
+                <div class="ghost-carrier" id="ghost1"></div>
+                <div class="main-carrier"></div>
+                <div class="main-carrier"></div>
+                <div class="main-carrier"></div>
+                <div class="ghost-carrier" id="ghost2"></div>
+            </div>
+
+            <div style="text-align: center; margin-top: 1rem;">
+                <button class="channel-btn btn-blue" style="opacity: 1;" onclick="togglePower()">
+                    <i class="fa-solid fa-bolt"></i> Alternar Alta Potencia
+                </button>
+                <p id="fwmStatus" style="margin-top: 10px;">Estado: Potencia Normal (Espectro Limpio)</p>
+            </div>
+        </section>
+
+    </div>
+
+    <footer style="background: var(--primary); color: white; text-align: center; padding: 2rem;">
+        <p>Sistemas de Comunicaciones Ópticas | Capítulo 5</p>
+        <p style="font-size: 0.8rem; opacity: 0.6;">Ingeniería en Redes y Telecomunicaciones</p>
+    </footer>
+
+    <script>
+        // --- Lógica del Simulador OADM ---
+        function tuneFilter(color) {
+            const filter = document.getElementById('activeFilter');
+            const dropSignal = document.getElementById('dropSignal');
+            const dropText = document.getElementById('dropText');
+            const dropPort = document.getElementById('dropPort');
+
+            // Reset
+            dropSignal.style.display = 'none';
+            filter.style.borderColor = 'white';
+            filter.style.boxShadow = 'none';
+            dropPort.style.borderColor = '#555';
+
+            if (color === 'off') {
+                dropText.innerHTML = "Pass-Through (Señal Pasa de Largo)";
+                dropText.style.color = "#aaa";
+                return;
+            }
+
+            // Configurar colores según selección
+            let hexColor = '';
+            let wavelength = '';
+            switch(color) {
+                case 'red': hexColor = '#ef4444'; wavelength = '1550nm'; break;
+                case 'green': hexColor = '#22c55e'; wavelength = '1551nm'; break;
+                case 'blue': hexColor = '#3b82f6'; wavelength = '1552nm'; break;
+            }
+
+            // Activar visuales
+            filter.style.borderColor = hexColor;
+            filter.style.boxShadow = `0 0 15px ${hexColor}`;
+            
+            dropPort.style.borderColor = hexColor;
+            dropPort.style.background = `rgba(0,0,0,0.2)`; // Sutil fondo
+
+            dropSignal.style.display = 'block';
+            dropSignal.style.background = hexColor;
+            dropSignal.style.boxShadow = `0 0 15px ${hexColor}`;
+            
+            dropText.innerHTML = `Extrayendo Canal ${wavelength}`;
+            dropText.style.color = hexColor;
+        }
+
+        // --- Lógica del Simulador FWM ---
+        let isHighPower = false;
+        function togglePower() {
+            const ghosts = document.querySelectorAll('.ghost-carrier');
+            const status = document.getElementById('fwmStatus');
+            
+            isHighPower = !isHighPower;
+
+            if (isHighPower) {
+                ghosts.forEach(g => g.style.height = '60px'); // Aparecen los fantasmas
+                status.innerHTML = "⚠️ ALTA POTENCIA: Interferencia FWM Generada (Ruido)";
+                status.style.color = "#ef4444";
+            } else {
+                ghosts.forEach(g => g.style.height = '0px'); // Desaparecen
+                status.innerHTML = "Estado: Potencia Normal (Espectro Limpio)";
+                status.style.color = "#fff";
+            }
+        }
+    </script>
+
+</body>
+</html>
